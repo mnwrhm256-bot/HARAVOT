@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OSSING GAMES - זירת המלחמות</title>
+    <style>
+        /* עיצוב כללי בסגנון "מלחמה" מגניב */
+        body {
+            background-color: #121212;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1, h2 { color: #ff4757; text-shadow: 2px 2px #000; }
+        .screen { display: none; max-width: 600px; margin: 0 auto; background: #1e272e; padding: 30px; border-radius: 10px; border: 2px solid #ff4757; box-shadow: 0 0 15px rgba(255, 71, 87, 0.5); }
+        .active-screen { display: block; }
+        
+        input {
+            padding: 10px; margin: 10px 0; width: 80%;
+            background: #2f3542; border: 1px solid #57606f; color: white; border-radius: 5px;
+        }
+        button {
+            background: #ff4757; color: white; border: none; padding: 10px 20px; 
+            margin: 5px; font-size: 16px; font-weight: bold; border-radius: 5px; cursor: pointer;
+            transition: 0.3s;
+        }
+        button:hover { background: #ff6b81; transform: scale(1.05); }
+        
+        .status-message { color: #2ed573; font-weight: bold; margin-top: 10px; }
+
+        /* משחק נחש את המספר */
+        #number-grid {
+            display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; margin-top: 20px; direction: ltr;
+        }
+        .num-box {
+            background: #2f3542; padding: 5px; font-size: 14px; border-radius: 3px; font-weight: bold; transition: 0.3s;
+        }
+        .crossed {
+            background: #111; color: #333; text-decoration: line-through; opacity: 0.5;
+        }
+        
+        /* משחק חרבות */
+        .health-bar { background: #2f3542; width: 100%; height: 20px; border-radius: 10px; margin: 10px 0; overflow: hidden;}
+        .health-fill { background: #2ed573; height: 100%; width: 100%; transition: width 0.3s; }
+        .log { background: #111; height: 100px; overflow-y: auto; padding: 10px; font-size: 14px; border: 1px solid #57606f; text-align: right;}
+    </style>
+</head>
+<body>
+
+    <div id="lobby-screen" class="screen active-screen">
+        <h1>🎮 OSSING GAMES 🎮</h1>
+        <p>הכנס שם משתמש כדי להיכנס לשרת</p>
+        <input type="text" id="username" placeholder="השם שלך...">
+        <br>
+        <button onclick="joinServer()">היכנס לשרת המשחקים</button>
+        <p id="lobby-status" class="status-message"></p>
+    </div>
+
+    <div id="menu-screen" class="screen">
+        <h2>בחר זירת קרב</h2>
+        <h3 id="players-display"></h3>
+        <button onclick="startGame('rps')">✊ אבן נייר ומספריים ✌️</button>
+        <button onclick="startGame('swords')">🗡️ זירת חרבות 🛡️</button>
+        <button onclick="startGame('numbers')">🔢 נחש את המספר 🔢</button>
+    </div>
+
+    <div id="rps-screen" class="screen">
+        <h2>אבן, נייר ומספריים</h2>
+        <div id="rps-result" style="font-size: 24px; margin: 20px;">בחר נשק!</div>
+        <button onclick="playRPS('אבן')">✊ אבן</button>
+        <button onclick="playRPS('נייר')">✋ נייר</button>
+        <button onclick="playRPS('מספריים')">✌️ מספריים</button>
+        <br><br><button onclick="showScreen('menu-screen')">חזור לתפריט</button>
+    </div>
+
+    <div id="swords-screen" class="screen">
+        <h2>זירת חרבות</h2>
+        <div>
+            <span>החיים שלך:</span>
+            <div class="health-bar"><div id="my-health" class="health-fill"></div></div>
+        </div>
+        <div>
+            <span>חיים של היריב:</span>
+            <div class="health-bar"><div id="enemy-health" class="health-fill"></div></div>
+        </div>
+        
+        <button onclick="attack('quick')">🗡️ מכה מהירה (נזק קל, תמיד פוגע)</button>
+        <button onclick="attack('heavy')">🪓 מכה כבדה (נזק כבד, סיכוי לפספס)</button>
+        <button onclick="attack('heal')">❤️ ריפוי</button>
+        
+        <div id="combat-log" class="log"></div>
+        <br><button onclick="showScreen('menu-screen')">חזור לתפריט</button>
+    </div>
+
+    <div id="numbers-screen" class="screen">
+        <h2>נחש את המספר (1-100)</h2>
+        <p id="numbers-msg">היריב בחר מספר. נסה לנחש!</p>
+        <input type="number" id="guess-input" placeholder="הכנס מספר...">
+        <button onclick="makeGuess()">נחש!</button>
+        
+        <div id="number-grid"></div>
+        <br><button onclick="showScreen('menu-screen')">חזור לתפריט</button>
+    </div>
+
+    <script>
+        // פונקציית עזר למעבר בין מסכים
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active-screen'));
+            document.getElementById(screenId).classList.add('active-screen');
+        }
+
+        let playerName = "";
+        let playersInServer = 0; // סימולציה של כמות שחקנים
+
+        // כניסה לשרת OSSING GAMES
+        function joinServer() {
+            playerName = document.getElementById('username').value;
+            if(!playerName) return alert("חייב להכניס שם כדי לשחק!");
+
+            playersInServer++; 
+            const statusBox = document.getElementById('lobby-status');
+
+            if (playersInServer === 1) {
+                statusBox.innerText = "נכנסת בהצלחה! ממתין לשחקן נוסף שיצטרף...";
+                // הדמיה: שחקן שני מצטרף אחרי 3 שניות
+                setTimeout(() => {
+                    playersInServer++;
+                    enterGamesMenu();
+                }, 3000); 
+            } else if (playersInServer === 2) {
+                enterGamesMenu();
+            } else {
+                alert("השרת מלא! מקסימום 2 שחקנים יכולים לשחק יחד.");
+                playersInServer--; 
+            }
+        }
+
+        function enterGamesMenu() {
+            document.getElementById('players-display').innerText = `שחקנים מחוברים: 2/2`;
+            showScreen('menu-screen');
+            initNumbersGrid();
+        }
+
+        function startGame(gameId) {
+            showScreen(`${gameId}-screen`);
+            if(gameId === 'swords') resetSwords();
+        }
+
+        // --- לוגיקה: אבן נייר ומספריים ---
+        function playRPS(playerChoice) {
+            const choices = ['אבן', 'נייר', 'מספריים'];
+            const enemyChoice = choices[Math.floor(Math.random() * choices.length)];
+            let result = "";
+
+            if (playerChoice === enemyChoice) result = "תיקו!";
+            else if (
+                (playerChoice === 'אבן' && enemyChoice === 'מספריים') ||
+                (playerChoice === 'נייר' && enemyChoice === 'אבן') ||
+                (playerChoice === 'מספריים' && enemyChoice === 'נייר')
+            ) { result = "ניצחת!"; } 
+            else { result = "הפסדת!"; }
+
+            document.getElementById('rps-result').innerText = `אתה בחרת ${playerChoice}, היריב בחר ${enemyChoice}.\n${result}`;
+        }
+
+        // --- לוגיקה: זירת חרבות ---
+        let myHp = 100;
+        let enemyHp = 100;
+
+        function resetSwords() {
+            myHp = 100; enemyHp = 100;
+            updateHpBar('my-health', myHp); updateHpBar('enemy-health', enemyHp);
+            document.getElementById('combat-log').innerHTML = "הקרב מתחיל!<br>";
+        }
+
+        function updateHpBar(id, hp) {
+            document.getElementById(id).style.width = hp + "%";
+            if(hp <= 0) document.getElementById(id).style.width = "0%";
+        }
+
+        function logCombat(msg) {
+            const logBox = document.getElementById('combat-log');
+            logBox.innerHTML = msg + "<br>" + logBox.innerHTML;
+        }
+
+        function attack(type) {
+            if (myHp <= 0 || enemyHp <= 0) return;
+
+            let dmg = 0;
+            if (type === 'quick') {
+                dmg = Math.floor(Math.random() * 10) + 5;
+                logCombat(`השתמשת במכה מהירה ועשית ${dmg} נזק!`);
+                enemyHp -= dmg;
+            } else if (type === 'heavy') {
+                let hit = Math.random() > 0.4;
+                if(hit) {
+                    dmg = Math.floor(Math.random() * 20) + 15;
+                    logCombat(`פגיעה ישירה! המכה הכבדה עשתה ${dmg} נזק!`);
+                    enemyHp -= dmg;
+                } else {
+                    logCombat(`פספסת את המכה הכבדה!`);
+                }
+            } else if (type === 'heal') {
+                let heal = Math.floor(Math.random() * 15) + 10;
+                myHp = Math.min(100, myHp + heal);
+                logCombat(`ריפאת את עצמך ב-${heal} חיים.`);
+            }
+            
+            updateHpBar('enemy-health', enemyHp);
+            updateHpBar('my-health', myHp);
+
+            if(enemyHp <= 0) { logCombat("🎉 ניצחת בקרב!"); return; }
+
+            setTimeout(() => {
+                if (enemyHp <= 0) return;
+                let enemyDmg = Math.floor(Math.random() * 15) + 5;
+                myHp -= enemyDmg;
+                logCombat(`היריב תקף אותך ועשה ${enemyDmg} נזק.`);
+                updateHpBar('my-health', myHp);
+                if(myHp <= 0) logCombat("☠️ הובסת...");
+            }, 1000);
+        }
+
+        // --- לוגיקה: נחש את המספר ---
+        let targetNumber = Math.floor(Math.random() * 100) + 1;
+
+        function initNumbersGrid() {
+            const grid = document.getElementById('number-grid');
+            grid.innerHTML = "";
+            for(let i=1; i<=100; i++) {
+                let box = document.createElement('div');
+                box.className = 'num-box';
+                box.id = 'num-' + i;
+                box.innerText = i;
+                grid.appendChild(box);
+            }
+        }
+
+        function makeGuess() {
+            let guess = parseInt(document.getElementById('guess-input').value);
+            let msgBox = document.getElementById('numbers-msg');
+            
+            if(isNaN(guess) || guess < 1 || guess > 100) return alert("הכנס מספר חוקי בין 1 ל-100");
+
+            if (guess === targetNumber) {
+                msgBox.innerText = `🔥 בול פגיעה! המספר היה ${targetNumber} 🔥`;
+                crossOutNumbers(1, 100);
+                document.getElementById('num-' + targetNumber).classList.remove('crossed');
+                document.getElementById('num-' + targetNumber).style.background = "#2ed573";
+            } 
+            else if (guess < targetNumber) {
+                msgBox.innerText = `המספר גדול יותר מ-${guess} ⬆️`;
+                crossOutNumbers(1, guess);
+            } 
+            else if (guess > targetNumber) {
+                msgBox.innerText = `המספר קטן יותר מ-${guess} ⬇️`;
+                crossOutNumbers(guess, 100);
+            }
+            document.getElementById('guess-input').value = "";
+        }
+
+        function crossOutNumbers(start, end) {
+            for(let i = start; i <= end; i++) {
+                let box = document.getElementById('num-' + i);
+                if(box) box.classList.add('crossed');
+            }
+        }
+    </script>
+</body>
+</html>
